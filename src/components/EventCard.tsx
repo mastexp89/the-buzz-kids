@@ -6,6 +6,7 @@ import EventThumb from "@/components/EventThumb";
 import { AccessibilityBadges } from "@/components/AccessibilityBadges";
 import { recurrenceLabel } from "@/lib/recurrence";
 import { halloweenActive, isHalloweenEvent } from "@/lib/halloween";
+import { heldElsewhere } from "@/lib/event-location";
 
 function isActive(iso: string | null | undefined) {
   return !!iso && new Date(iso).getTime() > Date.now();
@@ -68,6 +69,7 @@ export default function EventCard({ event, citySlug }: { event: EventWithVenue; 
     ? v.cover_photo_url || v.image_url || (Array.isArray(v.gallery_image_urls) ? v.gallery_image_urls[0] : null) || v.logo_url || v.google_photo_url || null
     : null;
   const thumbPhoto = event.image_url ?? venuePhoto;
+  const elsewhere = heldElsewhere((event as any).location_name, v?.name);
   const icon = pickEventIcon(event.title, (event.genres ?? []).map((g) => g.slug));
 
   return (
@@ -109,16 +111,26 @@ export default function EventCard({ event, citySlug }: { event: EventWithVenue; 
               {event.title}
             </h3>
             <div className="text-sm text-buzz-mute mt-1 flex items-center gap-2 flex-wrap">
-              <span>
-                at <span className="text-buzz-text font-medium">{event.venue?.name ?? (event as any).location_name ?? (event as any).city?.name ?? "TBC"}</span>
-                {(() => {
-                  const town = event.venue
-                    ? extractTownFromAddress((event.venue as any).address)
-                    : (event as any).city?.name ?? null;
-                  return town ? <span className="text-buzz-mute">, {town}</span> : null;
-                })()}
-              </span>
-              {event.venue && (
+              {elsewhere ? (
+                // Held somewhere other than the listing's own venue (e.g. a
+                // camp provider's week at another school): show where it is.
+                <span>
+                  at <span className="text-buzz-text font-medium">{elsewhere}</span>
+                </span>
+              ) : (
+                <span>
+                  at <span className="text-buzz-text font-medium">{event.venue?.name ?? (event as any).location_name ?? (event as any).city?.name ?? "TBC"}</span>
+                  {(() => {
+                    const town = event.venue
+                      ? extractTownFromAddress((event.venue as any).address)
+                      : (event as any).city?.name ?? null;
+                    return town ? <span className="text-buzz-mute">, {town}</span> : null;
+                  })()}
+                </span>
+              )}
+              {/* Distance is measured from the venue, so skip it when the
+                  event is held somewhere else. */}
+              {event.venue && !elsewhere && (
                 <DistancePill lat={(event.venue as any).latitude} lng={(event.venue as any).longitude} />
               )}
             </div>

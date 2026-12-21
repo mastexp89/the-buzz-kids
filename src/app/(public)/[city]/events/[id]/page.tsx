@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
+import { heldElsewhere } from "@/lib/event-location";
 import { formatLongDate, formatEventTime, pickEventIcon } from "@/lib/utils";
 import ShareButtons from "@/components/ShareButtons";
 import TrackedLink from "@/components/TrackedLink";
@@ -63,6 +64,10 @@ export default async function EventPage({ params }: Props) {
   if (event.status && event.status !== "approved") notFound();
   // Human label for the location, whether attached to a venue or not.
   const placeName: string = venue?.name ?? (event as any).location_name ?? eventCity.name;
+  // An event can be held away from its listing's venue (e.g. a camp
+  // provider's week at another school). location_name then wins for the
+  // address, directions and structured data; the venue stays as organiser.
+  const heldAt: string | null = heldElsewhere((event as any).location_name, venue?.name);
 
   trackPageView({ eventId: event.id, venueId: (event.venue as any)?.id, source: "event_page" });
 
@@ -141,12 +146,12 @@ export default async function EventPage({ params }: Props) {
     },
     location: {
       "@type": "Place",
-      name: placeName,
+      name: heldAt ?? placeName,
       address: {
         "@type": "PostalAddress",
-        streetAddress: venue?.address ?? undefined,
-        postalCode: venue?.postcode ?? undefined,
-        addressLocality: eventCity?.name ?? undefined,
+        streetAddress: heldAt ? undefined : venue?.address ?? undefined,
+        postalCode: heldAt ? undefined : venue?.postcode ?? undefined,
+        addressLocality: heldAt ? undefined : eventCity?.name ?? undefined,
         addressCountry: "GB",
       },
     },
@@ -236,14 +241,16 @@ export default async function EventPage({ params }: Props) {
 
             {(venue?.address || (event as any).location_name) && (
               <div className="text-sm text-buzz-mute">
-                📍 {venue?.address ? `${venue.address}${venue.postcode ? `, ${venue.postcode}` : ""}` : (event as any).location_name}
+                📍 {heldAt ?? (venue?.address ? `${venue.address}${venue.postcode ? `, ${venue.postcode}` : ""}` : (event as any).location_name)}
               </div>
             )}
 
             {(venue?.latitude || venue?.address || (event as any).location_name) && (
               <a
                 href={`https://www.google.com/maps/dir/?api=1&travelmode=transit&destination=${encodeURIComponent(
-                  venue?.latitude && venue?.longitude
+                  heldAt
+                    ? heldAt
+                    : venue?.latitude && venue?.longitude
                     ? `${venue.latitude},${venue.longitude}`
                     : venue?.address
                       ? `${venue.name} ${venue.address} ${venue.postcode ?? ""}`
