@@ -208,7 +208,10 @@ export async function runAggregatorImport(opts: { batch?: number; dry?: boolean 
               website: pl.website,
               source_url: raw.finalUrl,
               city_slug: src.city_slug ?? null,
-              status: "new",
+              // Filed as dismissed: new-place suggestions no longer go to the
+              // Telegram queue (Dylan's call — least admin possible). The row
+              // is kept so the same place isn't captured again.
+              status: "dismissed",
             },
             { onConflict: "norm_name", ignoreDuplicates: true },
           );
