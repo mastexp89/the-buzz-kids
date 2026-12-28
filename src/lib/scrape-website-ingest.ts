@@ -145,13 +145,13 @@ export async function scrapeAndIngestVenueWebsite(opts: WebsiteIngestOptions): P
       return { pagesFetched, pagesExtracted: 0, events: 0, skipped: 0 };
     }
 
-    // Build the dedupe set ONCE from existing events at this venue (incl.
-    // pending — so re-scraping doesn't pile duplicates into the queue).
+    // Build the dedupe set ONCE from existing events at this venue — every
+    // status, so re-scraping neither piles duplicates into the queue nor
+    // re-imports something already declined (e.g. a 12A film).
     const { data: existing } = await sb
       .from("events")
       .select("title, start_time")
-      .eq("venue_id", v.id)
-      .neq("status", "rejected");
+      .eq("venue_id", v.id);
     const seen = new Set<string>();
     const titlesByHour = new Map<string, string[]>();
     for (const e of existing ?? []) {
@@ -248,8 +248,10 @@ export async function scrapeAndIngestVenueWebsite(opts: WebsiteIngestOptions): P
             end_time: e.ends_at,
             end_date: e.end_date || null,
             description: (e.description ?? "").slice(0, 2000) || null,
-            status: autoApprove ? "approved" : "pending",
-            reviewed_at: autoApprove ? new Date().toISOString() : null,
+            // Not aimed at kids (adult gigs, 12A/15 films…) → declined straight
+            // away; confident kids' events → live; the rest → Telegram queue.
+            status: !e.for_kids ? "rejected" : autoApprove ? "approved" : "pending",
+            reviewed_at: !e.for_kids || autoApprove ? new Date().toISOString() : null,
             auto_imported_from: "website",
             auto_import_confidence: e.confidence,
             auto_import_source_url: page.url,
